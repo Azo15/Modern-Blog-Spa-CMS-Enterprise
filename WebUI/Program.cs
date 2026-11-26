@@ -31,6 +31,7 @@ using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.HttpOverrides;
 
 var builder = WebApplication.CreateBuilder(args);
+var demo = builder.Configuration.GetValue<bool>("Demo:ReadOnly");
 builder.Services.AddRateLimiter(options => options.AddPolicy("ai-generation", context =>
     System.Threading.RateLimiting.RateLimitPartition.GetFixedWindowLimiter(
         context.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value ?? context.Connection.RemoteIpAddress?.ToString() ?? "anonymous",
@@ -87,7 +88,12 @@ builder.Services.ContainerDependencies();
 var testing = builder.Environment.IsEnvironment("Testing");
 var localHttp = builder.Configuration.GetValue<bool>("Deployment:LocalHttp");
 var connection = builder.Configuration.GetConnectionString("DefaultConnection");
-if (!testing)
+if (demo)
+{
+    builder.Services.AddDbContext<AppDbContext>(options => options.UseSqlite(
+        $"Data Source={Path.Combine(Path.GetTempPath(), $"xspa-demo-{Environment.ProcessId}.db")}"));
+}
+else if (!testing)
 {
     if (string.IsNullOrWhiteSpace(connection)) throw new InvalidOperationException("Configure ConnectionStrings__DefaultConnection through secrets/environment.");
     builder.Services.AddDbContext<AppDbContext>(options => options.UseSqlServer(connection));
@@ -153,7 +159,7 @@ builder.Services.ConfigureExternalCookie(options =>
     options.Cookie.SameSite = SameSiteMode.Lax;
     options.Cookie.SecurePolicy = CookieSecurePolicy.Always;
 });
-builder.Services.AddPlatformApi(builder.Configuration);
+if (!demo) builder.Services.AddPlatformApi(builder.Configuration);
 builder.Services.AddPlatformRateLimiting(builder.Configuration);
 
 builder.Services.AddPersistentProtection(builder.Environment, builder.Configuration);
@@ -231,7 +237,7 @@ builder.Services.ConfigureApplicationCookie(options =>
 });
 
 var app = builder.Build();
-if (args.Contains("--initialize-database", StringComparer.Ordinal))
+if (!demo && args.Contains("--initialize-database", StringComparer.Ordinal))
 {
     await DeploymentDatabaseInitializer.InitializeAsync(app.Services, app.Configuration);
     return;
@@ -239,13 +245,13 @@ if (args.Contains("--initialize-database", StringComparer.Ordinal))
 
 // Explicit opt-in for shared hosts that cannot run the deployment CLI command.
 // Disable this setting after the initial schema preparation succeeds.
-if (!testing && app.Configuration.GetValue<bool>("Deployment:InitializeDatabaseOnStartup"))
+if (!demo && !testing && app.Configuration.GetValue<bool>("Deployment:InitializeDatabaseOnStartup"))
     await DeploymentDatabaseInitializer.InitializeAsync(app.Services, app.Configuration);
 
 // Business exceptions are mapped below, inside the environment exception handler.
 
 // Yerel geliştirmede örnek verilerden önce veritabanını hazırla.
-if (app.Environment.IsDevelopment())
+if (!demo && app.Environment.IsDevelopment())
 {
     using var scope = app.Services.CreateScope();
     var context = scope.ServiceProvider.GetRequiredService<AppDbContext>();
@@ -253,16 +259,17 @@ if (app.Environment.IsDevelopment())
 }
 
 // Roles are safe to provision in all environments; demo users/content are development-only.
-if (!testing) await DataSeeder.SeedRolesAsync(app.Services);
-if (!testing)
+if (demo) await PublicDemo.InitializeAsync(app.Services);
+else if (!testing) await DataSeeder.SeedRolesAsync(app.Services);
+if (!demo && !testing)
 {
     using var catalogScope = app.Services.CreateScope();
     await DataSeeder.SyncServiceCatalogAsync(catalogScope.ServiceProvider.GetRequiredService<AppDbContext>());
 }
-if (app.Environment.IsDevelopment())
+if (!demo && app.Environment.IsDevelopment())
     await DataSeeder.SeedAsync(app.Services);
 
-if (!testing)
+if (!demo && !testing)
 using (var scope = app.Services.CreateScope())
 {
     var jobs = scope.ServiceProvider.GetRequiredService<IRecurringJobManager>();
@@ -296,10 +303,10 @@ else
 app.UseRequestLocalization();
 app.UseMiddleware<GlobalExceptionMiddleware>();
 app.UseMiddleware<ApiBoundaryMiddleware>();
-app.UsePlatformSwagger();
+if (!demo) app.UsePlatformSwagger();
 
 // 10. HTTP ve statik dosya ayarları
-if (!app.Environment.IsDevelopment() && !testing && !localHttp)
+if (!demo && !app.Environment.IsDevelopment() && !testing && !localHttp)
 {
     app.UseHttpsRedirection();
 }
@@ -307,11 +314,12 @@ app.UseStaticFiles();
 
 // 11. Routing ve kimlik doğrulama
 app.UseRouting();
+if (demo) app.UseMiddleware<PublicDemo>();
 app.UseAuthentication(); // [Authorize] için gerekli
 app.UseRateLimiter();
 app.UseAuthorization();
-app.UseMiddleware<VisitorTrackingMiddleware>();
-if (!testing)
+if (!demo) app.UseMiddleware<VisitorTrackingMiddleware>();
+if (!demo && !testing)
 {
     Hangfire.Dashboard.DashboardRoutes.AddStylesheet(typeof(Program).Assembly, "WebUI.Branding.Hangfire.css");
     app.UseHangfireDashboard("/hangfire", new DashboardOptions
@@ -341,7 +349,7 @@ app.MapControllerRoute(
     defaults: new { controller = "Error", action = "PageNotFound" });
 
 // 📌 SignalR Hub Endpoint
-app.MapHub<NotificationHub>("/notificationHub");
+if (!demo) app.MapHub<NotificationHub>("/notificationHub");
 
 // 13. Uygulamayı çalıştır
 app.Run();
