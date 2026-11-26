@@ -30,10 +30,12 @@ RUN test -f /app/libSkiaSharp.so \
     && chown -R app:app /app/logs /app/wwwroot/uploads /app/data-protection-keys
 RUN chmod 700 /app/data-protection-keys
 
-ENV ASPNETCORE_ENVIRONMENT=Production \
+ENV Demo__ReadOnly=true\
+    ASPNETCORE_ENVIRONMENT=Production \
     ASPNETCORE_HTTP_PORTS=8080 \
     DataProtection__KeysPath=/app/data-protection-keys \
     DOTNET_EnableDiagnostics=0
 EXPOSE 8080
 USER app
 ENTRYPOINT ["dotnet", "WebUI.dll"]
+
