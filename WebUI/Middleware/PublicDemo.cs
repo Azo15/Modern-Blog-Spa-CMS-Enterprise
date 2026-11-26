@@ -11,7 +11,7 @@ public sealed class PublicDemo(RequestDelegate next)
 {
     private static readonly HashSet<string> PublicViews = new(StringComparer.Ordinal)
     {
-        "Default.Index", "About.Index", "Service.Index", "Galary.Index",
+        "Default.Index", "About.Index", "Service.Index", "Service.ServiceDetails", "Galary.Index",
         "Blog.Index", "Blog.Post", "Blog.Comments",
     };
 
