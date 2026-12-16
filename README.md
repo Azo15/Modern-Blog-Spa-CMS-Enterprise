@@ -1,6 +1,6 @@
 # Modern Blog / Spa Sitesi — Yerel Çalıştırma
 
-## Gereksinimler
+## Gereksinimler 
 
 - Windows, .NET 9 SDK ve SQL Server Express LocalDB.
 - İlk çalıştırmada NuGet paketlerini indirmek için internet bağlantısı.
