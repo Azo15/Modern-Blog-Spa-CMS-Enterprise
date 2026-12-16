@@ -10,7 +10,7 @@
 @await Html.PartialAsync("_SidebarGroup",new WebUI.Models.SidebarGroupModel("spa","SPA HİZMETLERİ & MEDYA","fa-spa",new[]{new WebUI.Models.SidebarLink("AdminService","Index","Hizmetler"),new WebUI.Models.SidebarLink("AdminGalary","Index","Galeri"),new WebUI.Models.SidebarLink("AdminSlider","Index","Slider"),new WebUI.Models.SidebarLink("AdminAbout","Index","Hakkımızda"),new WebUI.Models.SidebarLink("AdminAboutCard","Index","Hakkımızda Kartları")}))
 @await Html.PartialAsync("_SidebarGroup",new WebUI.Models.SidebarGroupModel("messages","İLETİŞİM & GERİ BİLDİRİM","fa-envelope",new[]{new WebUI.Models.SidebarLink("AdminMessage","Index","Gelen Mesajlar"),new WebUI.Models.SidebarLink("AdminContact","Index","İletişim Bilgileri")}))
 @{var systemLinks=new List<WebUI.Models.SidebarLink>{new("AdminUserList","UserList","Müşteriler & Kullanıcılar"),new("AdminAccount","Index","Hesap Engelleme"),new("AdminSettings","Smtp","SMTP Ayarları"),new("AdminSiteInfo","Index","Site Ayarları")};
-if(admin){systemLinks.Add(new("AdminUserRole","Index","Rol Yönetimi"));}}
+if(admin){systemLinks.Add(new("AdminUserRole","Index","Rol Yönetimi"));systemLinks.Add(new("AdminLogAnalysis","Index","AI Log Analizi",true));}}
 @await Html.PartialAsync("_SidebarGroup",new WebUI.Models.SidebarGroupModel("system","SİSTEM & AYARLAR","fa-gears",systemLinks))
 <a href="/hangfire" class="menu-link"><i class="fa-solid fa-clock-rotate-left" aria-hidden="true"></i>Arka Plan İşleri</a><a asp-controller="Reports" asp-action="Users" asp-route-format="Excel" class="menu-link"><i class="fa-solid fa-file-excel" aria-hidden="true"></i>Kullanıcı Raporu · Excel</a>
 </div>}

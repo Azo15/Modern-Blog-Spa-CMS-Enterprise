@@ -1,0 +1,232 @@
+@model IReadOnlyList<BusinessLayer.Dtos.LogFileSummaryDto>
+@{
+    Layout = "~/Views/Shared/_AdminLayout.cshtml";
+    ViewData["Title"] = "AI Log Analizi";
+    var aiConfigured = (bool)(ViewBag.AiConfigured ?? false);
+    var aiModel = (string)(ViewBag.AiModel ?? "Tanımlı değil");
+}
+
+<link rel="stylesheet" href="~/css/admin-dashboard.css" asp-append-version="true" />
+
+<section class="xspa-dashboard">
+    <header class="mb-4">
+        <span>XSPA · SİSTEM İZLEME &amp; YAPAY ZEKÂ</span>
+        <h1>AI Log Analizi ve Hata Özetleme</h1>
+        <p>Günlük Serilog kayıtlarını hassas verilerden arındırarak yapay zekâ ile analiz edin, hata kalıplarını ve çözüm önerilerini görüntüleyin.</p>
+    </header>
+
+    <div class="alert @(aiConfigured ? "alert-success" : "alert-warning") d-flex justify-content-between align-items-center mb-4">
+        <div>
+            <strong>@(aiConfigured ? "AI Analiz Servisi Hazır" : "AI Yapılandırması Eksik")</strong>
+            <span class="ms-2">Model: <code>@aiModel</code></span>
+        </div>
+        <span class="small">Salt-okunur güvenli okuma · Hassas veri maskeleme aktif</span>
+    </div>
+
+    <section class="card p-4 mb-4">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-3">
+            <h2 class="h5 mb-0">Serilog Günlük Dosyaları</h2>
+            <div class="d-flex flex-wrap gap-2 align-items-center">
+                <label for="log-level-filter" class="small text-muted mb-0">Filtre:</label>
+                <select id="log-level-filter" class="form-select form-select-sm" style="width: auto;">
+                    <option value="ErrorsAndWarnings" selected>Hatalar ve Uyarılar</option>
+                    <option value="ErrorsOnly">Yalnızca Hatalar</option>
+                    <option value="All">Tüm Kayıtlar</option>
+                </select>
+                <label for="log-max-lines" class="small text-muted ms-2 mb-0">Max Satır:</label>
+                <select id="log-max-lines" class="form-select form-select-sm" style="width: auto;">
+                    <option value="100">100</option>
+                    <option value="150" selected>150</option>
+                    <option value="250">250</option>
+                    <option value="400">400</option>
+                </select>
+            </div>
+        </div>
+
+        <div class="dashboard-table">
+            <table>
+                <thead>
+                    <tr>
+                        <th scope="col">Dosya Adı</th>
+                        <th scope="col">Boyut</th>
+                        <th scope="col">Toplam Satır</th>
+                        <th scope="col">Hata (ERR/FTL)</th>
+                        <th scope="col">Uyarı (WRN)</th>
+                        <th scope="col">Son Güncelleme (TR)</th>
+                        <th scope="col">İşlem</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @if (Model.Count == 0)
+                    {
+                        <tr>
+                            <td colspan="7">Henüz analiz edilecek log dosyası bulunmuyor.</td>
+                        </tr>
+                    }
+                    else
+                    {
+                        @foreach (var file in Model)
+                        {
+                            var trTime = TimeZoneInfo.ConvertTimeFromUtc(
+                                DateTime.SpecifyKind(file.LastModifiedUtc, DateTimeKind.Utc),
+                                BusinessLayer.Concrete.VisitorAnalyticsCalendar.TimeZone);
+                            <tr>
+                                <td><code>@file.FileName</code></td>
+                                <td>@((file.SizeBytes / 1024.0).ToString("N1")) KB</td>
+                                <td>@file.TotalLines</td>
+                                <td>
+                                    <span class="badge @(file.ErrorCount > 0 ? "bg-danger" : "bg-success")">@file.ErrorCount</span>
+                                </td>
+                                <td>
+                                    <span class="badge @(file.WarningCount > 0 ? "bg-warning text-dark" : "bg-secondary")">@file.WarningCount</span>
+                                </td>
+                                <td>@trTime.ToString("dd.MM.yyyy HH:mm")</td>
+                                <td>
+                                    <button type="button"
+                                            class="btn btn-sm btn-primary"
+                                            data-analyze-log="@file.FileName"
+                                            @(aiConfigured ? null : "disabled")>
+                                        <i class="fa-solid fa-wand-magic-sparkles me-1" aria-hidden="true"></i>AI ile Analiz Et
+                                    </button>
+                                </td>
+                            </tr>
+                        }
+                    }
+                </tbody>
+            </table>
+        </div>
+    </section>
+
+    <div id="log-analysis-status" class="alert d-none mb-4" role="status" aria-live="polite"></div>
+
+    <section id="log-analysis-result" class="card p-4 d-none">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+            <div>
+                <span class="small text-muted" id="result-meta"></span>
+                <h2 class="h5 mb-0" id="result-title">Analiz Sonucu</h2>
+            </div>
+            <span id="result-health-badge" class="badge fs-6"></span>
+        </div>
+
+        <p id="result-summary" class="mb-4"></p>
+
+        <h3 class="h6 mb-2">Tespit Edilen Hata Kalıpları</h3>
+        <div class="dashboard-table mb-4">
+            <table>
+                <thead>
+                    <tr>
+                        <th scope="col">Kalıp</th>
+                        <th scope="col">Önem</th>
+                        <th scope="col">Tekrar</th>
+                        <th scope="col">Önerilen Çözüm</th>
+                    </tr>
+                </thead>
+                <tbody id="result-patterns"></tbody>
+            </table>
+        </div>
+
+        <h3 class="h6 mb-2">Önerilen Aksiyonlar</h3>
+        <ul id="result-recommendations" class="mb-0"></ul>
+    </section>
+</section>
+
+@section Scripts {
+<script>
+(() => {
+    'use strict';
+    const statusBox = document.getElementById('log-analysis-status');
+    const resultBox = document.getElementById('log-analysis-result');
+    const levelSelect = document.getElementById('log-level-filter');
+    const maxLinesSelect = document.getElementById('log-max-lines');
+    const csrfToken = document.querySelector('meta[name="xspa-csrf"]')?.content || '';
+    const csrfHeader = document.querySelector('meta[name="xspa-csrf-header"]')?.content || 'RequestVerificationToken';
+
+    const showStatus = (message, kind) => {
+        statusBox.className = 'alert alert-' + kind + ' mb-4';
+        statusBox.textContent = message;
+    };
+
+    const healthInfo = (status) => {
+        if (status === 'Healthy') return { text: 'Sağlıklı', cls: 'bg-success' };
+        if (status === 'Critical') return { text: 'Kritik', cls: 'bg-danger' };
+        return { text: 'Uyarı', cls: 'bg-warning text-dark' };
+    };
+
+    const renderResult = (data) => {
+        const badge = document.getElementById('result-health-badge');
+        const info = healthInfo(data.healthStatus);
+        badge.className = 'badge fs-6 ' + info.cls;
+        badge.textContent = info.text;
+
+        document.getElementById('result-title').textContent = 'Analiz Sonucu: ' + data.fileName;
+        document.getElementById('result-meta').textContent =
+            'İncelenen satır: ' + data.analyzedLines + ' · Hata: ' + data.errorCount + ' · Uyarı: ' + data.warningCount;
+        document.getElementById('result-summary').textContent = data.summary;
+
+        const patternsBody = document.getElementById('result-patterns');
+        patternsBody.replaceChildren();
+        if (!data.patterns || !data.patterns.length) {
+            const tr = document.createElement('tr');
+            const td = document.createElement('td');
+            td.colSpan = 4;
+            td.textContent = 'Tekrarlayan kritik hata kalıbı tespit edilmedi.';
+            tr.appendChild(td);
+            patternsBody.appendChild(tr);
+        } else {
+            for (const p of data.patterns) {
+                const tr = document.createElement('tr');
+                [p.pattern, p.severity, String(p.occurrences), p.suggestedFix].forEach(val => {
+                    const td = document.createElement('td');
+                    td.textContent = val;
+                    tr.appendChild(td);
+                });
+                patternsBody.appendChild(tr);
+            }
+        }
+
+        const recList = document.getElementById('result-recommendations');
+        recList.replaceChildren();
+        for (const rec of (data.recommendations || [])) {
+            const li = document.createElement('li');
+            li.textContent = rec;
+            recList.appendChild(li);
+        }
+
+        resultBox.classList.remove('d-none');
+    };
+
+    document.addEventListener('click', async (e) => {
+        const btn = e.target.closest('[data-analyze-log]');
+        if (!btn || btn.disabled) return;
+
+        const fileName = btn.dataset.analyzeLog;
+        btn.disabled = true;
+        showStatus(fileName + ' dosyası yapay zekâ ile analiz ediliyor, lütfen bekleyin...', 'info');
+
+        try {
+            const body = new FormData();
+            body.append('fileName', fileName);
+            body.append('levelFilter', levelSelect.value);
+            body.append('maxLines', maxLinesSelect.value);
+
+            const response = await fetch('@Url.Action("Analyze", "AdminLogAnalysis")', {
+                method: 'POST',
+                credentials: 'same-origin',
+                headers: { [csrfHeader]: csrfToken },
+                body
+            });
+            const payload = await response.json();
+            if (!response.ok || !payload.success) {
+                throw new Error(payload.message || 'Analiz tamamlanamadı.');
+            }
+            statusBox.classList.add('d-none');
+            renderResult(payload.data);
+        } catch (err) {
+            showStatus(err.message || 'AI log analizi sırasında bir hata oluştu.', 'danger');
+        } finally {
+            btn.disabled = false;
+        }
+    });
+})();
+</script>
+}
