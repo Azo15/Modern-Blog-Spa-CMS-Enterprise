@@ -33,10 +33,10 @@ public sealed class ContactReplyMailService(ISiteTableService settings, IConfigu
         string? password;
         try { password = config["Smtp:Password"] ?? SmtpSecret.Read(protection, row?.Password); }
         catch (Exception error) when (error is System.Security.Cryptography.CryptographicException or InvalidOperationException)
-        { throw new SmtpConfigurationException("KayÄ±tlÄ± SMTP ÅŸifresi okunamÄ±yor. SMTP ayarlarÄ±ndan uygulama ÅŸifresini yeniden kaydedin."); }
+        { throw new SmtpConfigurationException("Kayıtlı SMTP şifresi okunamıyor. SMTP ayarlarından uygulama şifresini yeniden kaydedin."); }
         var sender = config["Smtp:SenderEmail"] ?? row?.Mail;
         if (string.IsNullOrWhiteSpace(host) || string.IsNullOrWhiteSpace(user) || string.IsNullOrWhiteSpace(password) || string.IsNullOrWhiteSpace(sender) || !new System.ComponentModel.DataAnnotations.EmailAddressAttribute().IsValid(sender) || !int.TryParse(config["Smtp:Port"] ?? row?.Port, out var port) || port is not (465 or 587))
-            throw new SmtpConfigurationException("SMTP ayarlarÄ± eksik veya geÃ§ersiz. E-posta & SMTP sayfasÄ±ndan sunucu, port, gÃ¶nderen ve uygulama ÅŸifresini kaydedin.");
+            throw new SmtpConfigurationException("SMTP ayarları eksik veya geçersiz. E-posta & SMTP sayfasından sunucu, port, gönderen ve uygulama şifresini kaydedin.");
         return (host, port, user, password, sender);
     }
 
