@@ -22,7 +22,7 @@ public sealed class AiBlogService(HttpClient client,IConfiguration configuration
         {
             payload=new {
                 model,
-                max_tokens=4096,
+                max_tokens=8192,
                 temperature=0.6,
                 messages=new object[]{
                     new{role="system",content=instructions+" Return ONLY a valid JSON object with keys: title, subtitle, summary, html."},
@@ -78,7 +78,7 @@ public sealed class AiBlogService(HttpClient client,IConfiguration configuration
 
     internal static string UnwrapJsonBlock(string raw)
     {
-        var trimmed=raw.Trim();
+        var trimmed=Regex.Replace(raw,"<think>[\\s\\S]*?</think>","",RegexOptions.IgnoreCase,TimeSpan.FromSeconds(1)).Trim();
         if(trimmed.StartsWith("```",StringComparison.Ordinal))
         {
             var firstNewline=trimmed.IndexOf('\n');
