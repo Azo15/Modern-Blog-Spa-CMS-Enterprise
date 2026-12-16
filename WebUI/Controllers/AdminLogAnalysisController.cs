@@ -31,7 +31,7 @@ public sealed class AdminLogAnalysisController(
 
     [HttpPost]
     [ValidateAntiForgeryToken]
-    [EnableRateLimiting("ai-blog")]
+    [EnableRateLimiting("ai-generation")]
     public async Task<IActionResult> Analyze(
         [FromForm] string fileName,
         [FromForm] string levelFilter = "ErrorsAndWarnings",
