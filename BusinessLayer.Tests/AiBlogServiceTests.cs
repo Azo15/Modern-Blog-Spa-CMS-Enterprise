@@ -6,20 +6,20 @@ using Microsoft.Extensions.Configuration;
 namespace BusinessLayer.Tests;
 public sealed class AiBlogServiceTests
 {
-    private sealed class Transport(string body,HttpStatusCode status=HttpStatusCode.OK) : HttpMessageHandler
+    private sealed class Transport(string body,HttpStatusCode status=HttpStatusCode.OK,string expectedUrl="https://api.openai.com/v1/responses") : HttpMessageHandler
     {
         public int Calls {get;private set;}
         public string? Payload {get;private set;}
         public string? Authorization {get;private set;}
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request,CancellationToken token)
         {
-            Calls++;Assert.Equal("https://api.openai.com/v1/responses",request.RequestUri!.ToString());
+            Calls++;Assert.Equal(expectedUrl,request.RequestUri!.ToString());
             Authorization=request.Headers.Authorization?.Parameter;Payload=await request.Content!.ReadAsStringAsync(token);
             return new(status){Content=new StringContent(body)};
         }
     }
     private static readonly AiBlogPrompt Prompt=new("Hamam ritüelleri","Wellness","tr-TR","luxury");
-    private static IConfiguration Config(bool enabled=true)=>new ConfigurationBuilder().AddInMemoryCollection(enabled?new Dictionary<string,string?>{["Ai:ApiKey"]="test-key-only",["Ai:Model"]="test-model"}:[]).Build();
+    private static IConfiguration Config(bool enabled=true,string? endpoint=null)=>new ConfigurationBuilder().AddInMemoryCollection(enabled?new Dictionary<string,string?>{["Ai:ApiKey"]="test-key-only",["Ai:Model"]="test-model",["Ai:Endpoint"]=endpoint}:[]).Build();
     [Fact]
     public async Task StructuredOutputIsSanitizedAndRequestDoesNotStoreConversation()
     {
@@ -49,5 +49,19 @@ public sealed class AiBlogServiceTests
     {
         using var client=new HttpClient(new Transport("private-provider-error-secret",HttpStatusCode.Unauthorized));
         var error=await Assert.ThrowsAsync<AiBlogUnavailableException>(()=>new AiBlogService(client,Config(),new HtmlContentSanitizer()).GenerateAsync(Prompt));Assert.DoesNotContain("private-provider",error.Message);
+    }
+    [Fact]
+    public async Task NvidiaChatCompletionsEndpointParsesMarkdownWrappedJsonAndSanitizesHtml()
+    {
+        const string nvidiaUrl="https://integrate.api.nvidia.com/v1/chat/completions";
+        var draft=new {title="Aromaterapi Masaj Rehberi",subtitle="Bitkisel yağlarla zihinsel ve bedensel rahatlama",summary="Aromaterapi masajının temel adımlarını ve güvenli kullanım önerilerini anlatan kapsamlı rehber.",html="<h2>Aromaterapi</h2><p>Rahatlatıcı deneyim.</p><script>alert(1)</script>"};
+        var wrappedContent="```json\n"+JsonSerializer.Serialize(draft)+"\n```";
+        var body=JsonSerializer.Serialize(new{choices=new[]{new{message=new{content=wrappedContent}}}});
+        var transport=new Transport(body,HttpStatusCode.OK,nvidiaUrl);using var client=new HttpClient(transport);
+        var result=await new AiBlogService(client,Config(true,nvidiaUrl),new HtmlContentSanitizer()).GenerateAsync(Prompt);
+        Assert.Equal(draft.title,result.Title);
+        Assert.DoesNotContain("<script",result.Html);
+        using var payload=JsonDocument.Parse(transport.Payload!);
+        Assert.True(payload.RootElement.TryGetProperty("messages",out _));
     }
 }
