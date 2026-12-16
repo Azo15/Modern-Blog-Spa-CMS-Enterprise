@@ -60,13 +60,15 @@ public sealed class AiBlogService(HttpClient client,IConfiguration configuration
             }
             using var draft=JsonDocument.Parse(UnwrapJsonBlock(output));var data=draft.RootElement;
             string Plain(string name)=>System.Net.WebUtility.HtmlDecode(Regex.Replace(sanitizer.Sanitize(data.GetProperty(name).GetString()),"<[^>]*>","",RegexOptions.None,TimeSpan.FromSeconds(1))).Trim();
-            var title=Plain("title");var subtitle=Plain("subtitle");var summary=Plain("summary");var html=sanitizer.Sanitize(data.GetProperty("html").GetString());
-            if(title.Length is <5 or >150 || subtitle.Length is <10 or >250 || summary.Length is <30 or >500 || string.IsNullOrWhiteSpace(html) || html.Length>100000)throw new JsonException();
+            var title=Clip(Plain("title"),150);var subtitle=Clip(Plain("subtitle"),250);var summary=Clip(Plain("summary"),500);var html=sanitizer.Sanitize(data.GetProperty("html").GetString());
+            if(title.Length < 5 || subtitle.Length < 10 || summary.Length < 20 || string.IsNullOrWhiteSpace(html) || html.Length>100000)throw new JsonException();
             return new(title,subtitle,summary,html);
         }
         catch(Exception error) when(error is JsonException or KeyNotFoundException or InvalidOperationException)
         {throw new AiBlogUnavailableException("AI yanıtı doğrulanamadı. Lütfen yeniden deneyin; herhangi bir yazı kaydedilmedi.");}
     }
+
+    private static string Clip(string value,int max)=>value.Length<=max?value:value[..max].TrimEnd();
 
     internal static string ExtractChatCompletionContent(JsonElement root)
     {
