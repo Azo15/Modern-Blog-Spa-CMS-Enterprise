@@ -6,6 +6,17 @@ using Microsoft.Extensions.Configuration;
 namespace BusinessLayer.Tests;
 public sealed class AiBlogServiceTests
 {
+    [Fact]
+    public async Task NvidiaRepairsUnescapedQuotesInHtmlAndStillSanitizes()
+    {
+        const string url="https://integrate.api.nvidia.com/v1/chat/completions";
+        var raw="{\"title\":\"Cilt bakımı rehberi\",\"subtitle\":\"Özenli bir bakım deneyimi\",\"summary\":\"Cilt bakımı hakkında kapsamlı bir rehber ve öneriler.\",\"html\":\"<p>Cildin \"parlak\" görünmesi</p><script>alert(1)</script>\",\"readingTimeMinutes\":4}";
+        var body=JsonSerializer.Serialize(new { choices=new[]{new {message=new {content=raw}}} });
+        using var client=new HttpClient(new Transport(body,HttpStatusCode.OK,url));
+        var result=await new AiBlogService(client,Config(true,url),new HtmlContentSanitizer()).GenerateAsync(Prompt);
+        Assert.Contains("parlak",result.Html);
+        Assert.DoesNotContain("<script",result.Html);
+    }
     private sealed class Transport(string body,HttpStatusCode status=HttpStatusCode.OK,string expectedUrl="https://api.openai.com/v1/responses") : HttpMessageHandler
     {
         public int Calls {get;private set;}

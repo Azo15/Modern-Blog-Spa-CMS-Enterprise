@@ -57,7 +57,7 @@ public sealed class AiBlogService(HttpClient client,IConfiguration configuration
                 output=string.Concat(json.RootElement.GetProperty("output").EnumerateArray().Where(x=>x.TryGetProperty("type",out var t)&&t.GetString()=="message")
                     .SelectMany(x=>x.GetProperty("content").EnumerateArray()).Where(x=>x.GetProperty("type").GetString()=="output_text").Select(x=>x.GetProperty("text").GetString()));
             }
-            using var draft=JsonDocument.Parse(UnwrapJsonBlock(output));var data=draft.RootElement;
+            using var draft=ParseDraft(UnwrapJsonBlock(output));var data=draft.RootElement;
             string Plain(string name)=>System.Net.WebUtility.HtmlDecode(Regex.Replace(sanitizer.Sanitize(data.GetProperty(name).GetString()),"<[^>]*>","",RegexOptions.None,TimeSpan.FromSeconds(1))).Trim();
             var title=Clip(Plain("title"),150);var subtitle=Clip(Plain("subtitle"),250);var summary=Clip(Plain("summary"),500);var html=sanitizer.Sanitize(data.GetProperty("html").GetString());
             if(title.Length < 5 || subtitle.Length < 10 || summary.Length < 20 || string.IsNullOrWhiteSpace(html) || html.Length>100000)throw new JsonException();
@@ -68,6 +68,35 @@ public sealed class AiBlogService(HttpClient client,IConfiguration configuration
     }
 
     private static string Clip(string value,int max)=>value.Length<=max?value:value[..max].TrimEnd();
+
+    private static JsonDocument ParseDraft(string json)
+    {
+        try { return JsonDocument.Parse(json); }
+        catch (JsonException)
+        {
+            // Some chat models place literal quotes or line breaks inside the HTML value.
+            // Repair only that field; every other schema and sanitization check remains in force.
+            var match=Regex.Match(json,"\"html\"\\s*:\\s*\"",RegexOptions.None,TimeSpan.FromSeconds(1));
+            if(!match.Success) throw;
+            var start=match.Index+match.Length;
+            var closing=Regex.Match(json[start..],"(?<!\\\\)\"(?=\\s*(?:,\\s*\"[^\"]+\"\\s*:|}))",RegexOptions.None,TimeSpan.FromSeconds(1));
+            if(!closing.Success) throw;
+            var end=start+closing.Index;
+            var value=json[start..end];
+            var repaired=new System.Text.StringBuilder();
+            for(var i=0;i<value.Length;i++)
+            {
+                var c=value[i];
+                if(c=='\\' && i+1<value.Length) { repaired.Append(c).Append(value[++i]); continue; }
+                if(c=='"') repaired.Append("\\\"");
+                else if(c=='\n') repaired.Append("\\n");
+                else if(c=='\r') repaired.Append("\\r");
+                else if(c=='\t') repaired.Append("\\t");
+                else repaired.Append(c);
+            }
+            return JsonDocument.Parse(json[..start]+repaired+json[end..]);
+        }
+    }
 
     internal static string ExtractChatCompletionContent(JsonElement root)
     {
