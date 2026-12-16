@@ -81,18 +81,17 @@ public sealed class LogAnalysisService(HttpClient client, IConfiguration configu
         var userPrompt =
             $"File: {Path.GetFileName(fullPath)}\nTotalLines: {allLines.Count}, Errors: {errorCount}, Warnings: {warningCount}, Filter: {request.LevelFilter}\n\nLogLines:\n{logPayload}";
 
+        var isNvidia = targetUrl.Contains("nvidia.com", StringComparison.OrdinalIgnoreCase);
+        var messages = new object[]
+        {
+            new { role = "system", content = systemPrompt },
+            new { role = "user", content = userPrompt }
+        };
+
         object payload = useChatCompletions
-            ? new
-            {
-                model,
-                max_tokens = 8192,
-                temperature = 0.2,
-                messages = new object[]
-                {
-                    new { role = "system", content = systemPrompt },
-                    new { role = "user", content = userPrompt }
-                }
-            }
+            ? (isNvidia
+                ? new { model, max_tokens = 4096, temperature = 0.2, chat_template_kwargs = new { enable_thinking = false }, messages }
+                : new { model, max_tokens = 4096, temperature = 0.2, messages })
             : new
             {
                 model,

@@ -20,15 +20,14 @@ public sealed class AiBlogService(HttpClient client,IConfiguration configuration
         object payload;
         if(useChatCompletions)
         {
-            payload=new {
-                model,
-                max_tokens=8192,
-                temperature=0.6,
-                messages=new object[]{
-                    new{role="system",content=instructions+" Return ONLY a valid JSON object with keys: title, subtitle, summary, html."},
-                    new{role="user",content=JsonSerializer.Serialize(prompt)}
-                }
+            var isNvidia=targetUrl.Contains("nvidia.com",StringComparison.OrdinalIgnoreCase);
+            var messages=new object[]{
+                new{role="system",content=instructions+" Return ONLY a valid JSON object with keys: title, subtitle, summary, html."},
+                new{role="user",content=JsonSerializer.Serialize(prompt)}
             };
+            payload=isNvidia
+                ? new {model,max_tokens=4096,temperature=0.6,chat_template_kwargs=new{enable_thinking=false},messages}
+                : new {model,max_tokens=4096,temperature=0.6,messages};
         }
         else
         {
